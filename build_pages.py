@@ -472,7 +472,287 @@ def render_index(entries):
 """
 
 
-def render_sitemap(entries, posts=()):
+# ===========================================================================
+#  Browse pages
+#
+#  jobs.html filters with JavaScript, so Google sees one page where there
+#  could be a hundred. These are the hundred: a real address per thing people
+#  actually search for - "government jobs in tripura", "jobs in agartala",
+#  "10th pass jobs in tripura" - each carrying a genuine list of the open
+#  vacancies that match.
+#
+#  They live in /browse/ rather than /jobs/ because jobs.html already exists
+#  and Netlify serves it at /jobs; a directory of the same name next to it
+#  invites a collision nobody would enjoy debugging.
+#
+#  The one rule that matters: a page is only built when it has something to
+#  say. Google demotes sites that mass-produce pages differing by a swapped
+#  word, so a category with fewer than MIN_JOBS vacancies is not built at
+#  all, and every page carries its own sentence rather than a template.
+# ===========================================================================
+
+BROWSEDIR = os.path.join(OUT, "browse")
+MIN_JOBS = 4          # below this a page has nothing to offer anyone
+MAX_CITIES = 40
+MAX_ORGS = 60
+
+QUALIFICATIONS = [
+    ("10th-pass", "10th pass",
+     ("madhyamik", "class 10", "10th", "matriculation")),
+    ("12th-pass", "12th pass",
+     ("higher secondary", "class 12", "12th", "intermediate", "h.s.")),
+    ("graduate", "graduate",
+     ("graduate", "bachelor", "b.a", "b.sc", "b.com", "any degree")),
+    ("diploma", "diploma holders",
+     ("diploma", "polytechnic", "iti")),
+    ("engineering", "engineering",
+     ("b.e", "b.tech", "engineering", "btech")),
+]
+
+
+def _open_only(jobs):
+    today = dt.date.today()
+    out = []
+    for j in jobs:
+        close = as_date(j.get("last_date"))
+        if close and close < today:
+            continue
+        out.append(j)
+    return out
+
+
+def _region(job):
+    return (job.get("region") or "").strip().lower() or "tripura"
+
+
+def _tripura(job):
+    return _region(job) == "tripura"
+
+
+def _gov(job):
+    return (job.get("job_type") or "").strip().lower() == "government"
+
+
+def categories(jobs):
+    """Every category worth a page, as (slug, heading, sentence, jobs).
+
+    Built from the live data, so a city empties out and its page stops being
+    produced rather than lingering as an empty shell.
+    """
+    jobs = _open_only(jobs)
+    found = []
+
+    def add(slug, heading, sentence, rows):
+        rows = [j for j in rows if j]
+        if len(rows) >= MIN_JOBS:
+            found.append((slug, heading, sentence, rows))
+
+    # ---- the handful people search for by name ---------------------------
+    add("government-jobs-in-tripura", "Government jobs in Tripura",
+        "Every open government vacancy in Tripura - state departments, "
+        "recruitment boards and public undertakings. Free to read in full, "
+        "with the official application link on each one.",
+        [j for j in jobs if _gov(j) and _tripura(j)])
+
+    add("private-jobs-in-tripura", "Private jobs in Tripura",
+        "Openings with private employers in Tripura, listed as they appear.",
+        [j for j in jobs if not _gov(j) and _tripura(j)])
+
+    add("work-from-home-jobs-in-tripura", "Work from home jobs you can do from Tripura",
+        "Fully remote roles with no requirement to move. These are open to "
+        "anyone in India with a reliable connection, which includes everyone "
+        "reading this in Tripura.",
+        [j for j in jobs if _region(j) == "remote"])
+
+    add("government-jobs-in-india", "Government jobs across India",
+        "Central and other state government vacancies, outside Tripura.",
+        [j for j in jobs if _gov(j) and _region(j) == "india"])
+
+    add("private-jobs-in-india", "Private jobs across India",
+        "Openings with companies across India, from their own recruitment "
+        "pages, updated every day.",
+        [j for j in jobs if not _gov(j) and _region(j) == "india"])
+
+    add("fresher-jobs-in-tripura", "Fresher jobs in Tripura",
+        "Vacancies in Tripura that ask for no previous experience.",
+        [j for j in jobs if _tripura(j)
+         and any(w in (j.get("experience") or "").lower()
+                 for w in ("fresher", "0-", "no experience", "entry"))])
+
+    # ---- by town ---------------------------------------------------------
+    by_city = {}
+    for j in jobs:
+        city = (j.get("city") or "").strip()
+        if len(city) > 2:
+            by_city.setdefault(city, []).append(j)
+    for city, rows in sorted(by_city.items(), key=lambda kv: -len(kv[1]))[:MAX_CITIES]:
+        add(f"jobs-in-{slugify(city, 40)}", f"Jobs in {city}",
+            f"Open vacancies in {city}, government and private, newest first. "
+            f"Each one links to the employer's own application page.",
+            rows)
+
+    # ---- by who is recruiting -------------------------------------------
+    by_org = {}
+    for j in jobs:
+        org = (j.get("organisation") or "").strip()
+        if len(org) > 2:
+            by_org.setdefault(org, []).append(j)
+    for org, rows in sorted(by_org.items(), key=lambda kv: -len(kv[1]))[:MAX_ORGS]:
+        gov = any(_gov(j) for j in rows)
+        add(f"{slugify(org, 50)}-{'recruitment' if gov else 'jobs'}",
+            f"{org} {'recruitment' if gov else 'jobs'}",
+            (f"Current vacancies notified by {org}. "
+             f"Check the official notification before you apply - the dates "
+             f"and eligibility there are the ones that count.") if gov else
+            (f"Open roles at {org}, taken straight from the company's own "
+             f"careers page and updated daily."),
+            rows)
+
+    # ---- by what you studied --------------------------------------------
+    for slug, label, words in QUALIFICATIONS:
+        rows = [j for j in jobs if _tripura(j)
+                and any(w in (j.get("qualification") or "").lower() for w in words)]
+        add(f"{slug}-jobs-in-tripura", f"{label.capitalize()} jobs in Tripura",
+            f"Vacancies in Tripura open to {label} candidates. Read the full "
+            f"notification before applying: wording differs between boards, "
+            f"and 'or equivalent' is decided at document verification.",
+            rows)
+
+    # Two pages holding nearly the same vacancies are one page with two
+    # names, and that is what Google calls a doorway. A narrower page that
+    # sits inside a wider one is fine - "jobs in agartala" inside "jobs in
+    # tripura" is a category, not a copy - so this compares the whole of
+    # both lists rather than asking whether one fits inside the other.
+    # Where two are the same, the fuller page wins.
+    found.sort(key=lambda c: -len(c[3]))
+    kept = []
+    for cat in found:
+        ids = {str(j.get("id")) for j in cat[3]}
+        twin = False
+        for other in kept:
+            seen_ids = {str(j.get("id")) for j in other[3]}
+            union = ids | seen_ids
+            if union and len(ids & seen_ids) / len(union) >= 0.9:
+                twin = True
+                break
+        if not twin:
+            kept.append(cat)
+    return kept
+
+
+def _rows_html(rows, slugs):
+    out = []
+    for j in sorted(rows, key=lambda r: r.get("created_at") or "", reverse=True)[:120]:
+        slug = slugs.get(str(j.get("id")))
+        name = esc(j.get("title") or "Vacancy")
+        link = f'<a href="../job/{esc(slug)}.html">{name}</a>' if slug else name
+        bits = [b for b in (esc(j.get("organisation") or ""), esc(where(j))) if b]
+        close = as_date(j.get("last_date"))
+        if close:
+            bits.append("apply by " + esc(pretty(close)))
+        out.append(f'<li>{link}<span class="meta">{" · ".join(bits)}</span></li>')
+    return "\n".join(out)
+
+
+def render_browse(slug, heading, sentence, rows, slugs, others):
+    related = "\n".join(
+        f'<li><a href="{esc(s)}.html">{esc(h)}</a></li>'
+        for s, h, _, _ in others[:12] if s != slug)
+    today = pretty(dt.date.today())
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(heading)} | Tripura Job Pulse</title>
+<meta name="description" content="{esc(sentence[:155])}">
+<link rel="canonical" href="{SITE}/browse/{esc(slug)}.html">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .wrap {{ max-width:860px; margin:0 auto; padding:30px 20px 72px; }}
+  h1 {{ font-family:Sora,sans-serif; color:var(--teal-deep); line-height:1.15; }}
+  .lead {{ margin-top:14px; color:#44605c; line-height:1.6; }}
+  .count {{ margin-top:18px; font-weight:600; color:var(--teal-deep); }}
+  ul.jobs {{ list-style:none; padding:0; margin:22px 0 0; }}
+  ul.jobs li {{ padding:14px 0; border-bottom:1px solid #e3ebe9; }}
+  ul.jobs a {{ color:var(--teal); font-weight:600; text-decoration:none; }}
+  ul.jobs a:hover {{ text-decoration:underline; }}
+  .meta {{ display:block; margin-top:4px; font-size:14px; color:#5d7873; }}
+  .related {{ margin-top:46px; padding-top:26px; border-top:2px solid #e3ebe9; }}
+  .related ul {{ list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:10px; }}
+  .related a {{ display:inline-block; padding:8px 14px; border:1px solid #cfe0dc;
+                border-radius:999px; color:var(--teal); text-decoration:none; font-size:14px; }}
+  .crumbs {{ font-size:14px; color:#5d7873; }}
+  .crumbs a {{ color:var(--teal); }}
+</style>
+</head>
+<body>
+<header class="site-header"><div class="inner">
+<a class="brand" href="../index.html">Tripura <span>Job Pulse</span></a>
+<a class="header-link" href="../jobs.html">All jobs</a>
+</div></header>
+<main class="wrap">
+<p class="crumbs"><a href="../index.html">Home</a> › <a href="index.html">Browse</a> › {esc(heading)}</p>
+<h1>{esc(heading)}</h1>
+<p class="lead">{esc(sentence)}</p>
+<p class="count">{len(rows)} open {"vacancy" if len(rows) == 1 else "vacancies"} · checked {esc(today)}</p>
+<ul class="jobs">
+{_rows_html(rows, slugs)}
+</ul>
+<section class="related">
+<h2>Other things people look for</h2>
+<ul>
+{related}
+</ul>
+</section>
+</main>
+</body>
+</html>
+"""
+
+
+def render_browse_index(cats):
+    groups = "\n".join(
+        f'<li><a href="{esc(s)}.html">{esc(h)}</a>'
+        f'<span class="meta">{len(rows)} open</span></li>'
+        for s, h, _, rows in sorted(cats, key=lambda c: -len(c[3])))
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browse jobs by type, town and employer | Tripura Job Pulse</title>
+<meta name="description" content="Every vacancy on Tripura Job Pulse, grouped by government or private, by town, by employer and by qualification.">
+<link rel="canonical" href="{SITE}/browse/index.html">
+<link rel="stylesheet" href="../style.css">
+<style>
+  .wrap {{ max-width:860px; margin:0 auto; padding:30px 20px 72px; }}
+  h1 {{ font-family:Sora,sans-serif; color:var(--teal-deep); }}
+  ul {{ list-style:none; padding:0; margin-top:26px; }}
+  li {{ padding:13px 0; border-bottom:1px solid #e3ebe9; }}
+  a {{ color:var(--teal); font-weight:600; text-decoration:none; }}
+  .meta {{ float:right; font-size:14px; color:#5d7873; font-weight:400; }}
+</style>
+</head>
+<body>
+<header class="site-header"><div class="inner">
+<a class="brand" href="../index.html">Tripura <span>Job Pulse</span></a>
+<a class="header-link" href="../jobs.html">All jobs</a>
+</div></header>
+<main class="wrap">
+<h1>Browse vacancies</h1>
+<p class="lead">Grouped by what people usually look for. Every list is built
+from the vacancies open today, so nothing here is a dead page.</p>
+<ul>
+{groups}
+</ul>
+</main>
+</body>
+</html>
+"""
+
+
+def render_sitemap(entries, posts=(), browse=()):
     today = dt.date.today().isoformat()
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
@@ -503,6 +783,16 @@ def render_sitemap(entries, posts=()):
                 f'    <lastmod>{changed.isoformat()}</lastmod>',
                 f'    <changefreq>monthly</changefreq>',
                 f'    <priority>0.7</priority></url>']
+
+    if browse:
+        out += [f'  <url><loc>{SITE}/browse/index.html</loc>',
+                f'    <lastmod>{today}</lastmod>',
+                f'    <changefreq>daily</changefreq><priority>0.7</priority></url>']
+    for slug, _heading, _sentence, rows in browse:
+        out += [f'  <url><loc>{SITE}/browse/{slug}.html</loc>',
+                f'    <lastmod>{today}</lastmod>',
+                f'    <changefreq>daily</changefreq>',
+                f'    <priority>{"0.8" if len(rows) >= 15 else "0.6"}</priority></url>']
 
     out.append('</urlset>')
     return "\n".join(out)
@@ -992,8 +1282,23 @@ def main():
         f.write(render_index(entries))
     posts = build_blog(sb)
 
+    # Browse pages: one real address per thing people search for, built from
+    # the same vacancies, written after the job pages so every link it makes
+    # points at a page that already exists.
+    slugs = {str(job.get("id")): slug for slug, job in entries}
+    cats = categories([job for _slug, job in entries])
+    if os.path.isdir(BROWSEDIR):
+        shutil.rmtree(BROWSEDIR)
+    os.makedirs(BROWSEDIR, exist_ok=True)
+    for slug, heading, sentence, rows in cats:
+        with open(os.path.join(BROWSEDIR, slug + ".html"), "w", encoding="utf-8") as f:
+            f.write(render_browse(slug, heading, sentence, rows, slugs, cats))
+    with open(os.path.join(BROWSEDIR, "index.html"), "w", encoding="utf-8") as f:
+        f.write(render_browse_index(cats))
+    print(f"  wrote {len(cats)} browse pages")
+
     with open(os.path.join(OUT, "sitemap.xml"), "w", encoding="utf-8") as f:
-        f.write(render_sitemap(entries, posts))
+        f.write(render_sitemap(entries, posts, cats))
     with open(os.path.join(OUT, "robots.txt"), "w", encoding="utf-8") as f:
         f.write(ROBOTS)
 
