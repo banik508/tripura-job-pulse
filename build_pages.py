@@ -1231,7 +1231,23 @@ def main():
         sys.exit("SUPABASE_URL and SUPABASE_SECRET_KEY must be set.")
 
     sb = create_client(url, key)
-    jobs = sb.table("jobs").select("*").execute().data or []
+    # Supabase hands back at most 1000 rows per request, silently. Asking
+    # for every job in one call therefore built pages for the first thousand
+    # and quietly ignored the rest - which is why the sitemap stayed small
+    # while the database grew. Page through until a short page comes back.
+    jobs, page = [], 0
+    while True:
+        batch = (sb.table("jobs").select("*")
+                   .order("id")
+                   .range(page * 1000, page * 1000 + 999)
+                   .execute().data) or []
+        jobs.extend(batch)
+        if len(batch) < 1000:
+            break
+        page += 1
+        if page > 50:          # 50,000 jobs would mean something is wrong
+            print("  stopped paging at 50,000 jobs")
+            break
     print(f"Read {len(jobs)} jobs from the database.")
 
     cutoff = dt.date.today() - dt.timedelta(days=KEEP_DAYS_AFTER_CLOSE)
