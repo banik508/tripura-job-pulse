@@ -40,8 +40,13 @@ jobs:
         run: |
           git config user.name "Tripura Job Pulse bot"
           git config user.email "actions@github.com"
-          git add website/job website/browse website/blog website/blog.html \
-                  website/sitemap.xml website/robots.txt
+          # git add fails the whole step if one of these does not exist,
+          # which is how a missing browse folder took the build down. Add
+          # each one only if it is there.
+          for path in website/job website/browse website/blog \
+                      website/blog.html website/sitemap.xml website/robots.txt; do
+            [ -e "$path" ] && git add "$path"
+          done
           if git diff --staged --quiet; then
             echo "Nothing changed since the last run." >> $GITHUB_STEP_SUMMARY
           else
