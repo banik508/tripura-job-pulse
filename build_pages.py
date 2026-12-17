@@ -425,7 +425,7 @@ def render(job, slug):
         '<p class="foot">Found on <a href="../index.html">Tripura Job Pulse</a> — '
         'every Tripura job, and the preparation to win it. '
         'Always check the official notification before applying.</p>',
-        '</main>', '</body>', '</html>',
+        '</main>', SITE_FOOTER, '</body>', '</html>',
     ]
 
     return "\n".join(head + body)
@@ -467,6 +467,7 @@ def render_index(entries):
 {rows}
 </ul>
 </main>
+{SITE_FOOTER}
 </body>
 </html>
 """
@@ -706,6 +707,7 @@ def render_browse(slug, heading, sentence, rows, slugs, others):
 </ul>
 </section>
 </main>
+{SITE_FOOTER}
 </body>
 </html>
 """
@@ -747,6 +749,7 @@ from the vacancies open today, so nothing here is a dead page.</p>
 {groups}
 </ul>
 </main>
+{SITE_FOOTER}
 </body>
 </html>
 """
@@ -827,6 +830,76 @@ Sitemap: {SITE}/sitemap.xml
 # ===========================================================================
 
 BLOGDIR = os.path.join(OUT, "blog")
+
+# The site footer, as plain HTML. Every generated page carries it so that
+# a crawler can reach the rest of the site from any job page. Built here
+# rather than by tjp-header.js because Google must see the links in the
+# page source. Links are root-relative, so the same block is correct in
+# /job/, /browse/ and /blog/.
+SITE_FOOTER = """<!-- ===========================================================
+     Tripura Job Pulse — site footer, plain HTML.
+     This is deliberately NOT built by JavaScript: Google needs to
+     see these links in the page source to find the rest of the site.
+     Root-relative links (/jobs.html) work at every depth, so the
+     same block is correct on the home page and inside /blog/.
+     =========================================================== -->
+<footer class="tjp-foot">
+  <div class="fwrap">
+    <div class="fcols">
+
+      <nav class="fcol" aria-label="Find work">
+        <h2>Find work</h2>
+        <ul>
+          <li><a href="/jobs.html">Tripura jobs</a></li>
+          <li><a href="/jobs-india.html">Jobs within India</a></li>
+          <li><a href="/jobs-remote.html">Remote jobs</a></li>
+          <li><a href="/browse/">Browse by category</a></li>
+          <li><a href="/plans.html">Job plans</a></li>
+        </ul>
+      </nav>
+
+      <nav class="fcol" aria-label="Prepare">
+        <h2>Prepare</h2>
+        <ul>
+          <li><a href="/study-material.html">Study material</a></li>
+          <li><a href="/mock-tests.html">Mock tests</a></li>
+          <li><a href="/current-affairs.html">Current affairs</a></li>
+          <li><a href="/typing.html">Typing test</a></li>
+          <li><a href="/certifications.html">Certifications</a></li>
+        </ul>
+      </nav>
+
+      <nav class="fcol" aria-label="Tools and reading">
+        <h2>Tools &amp; reading</h2>
+        <ul>
+          <li><a href="/cv.html">CV builder</a></li>
+          <li><a href="/blog.html">Blog</a></li>
+          <li><a href="/learn.html">Learn</a></li>
+          <li><a href="/result.html">Results</a></li>
+        </ul>
+      </nav>
+
+      <div class="fcol fabout">
+        <h2>Tripura Job Pulse</h2>
+        <p>Every Tripura vacancy as it opens — government, private and remote —
+           with the closing date on each one. Free to read.</p>
+        <ul class="fsocial">
+          <li><a href="https://www.facebook.com/tripurajobpulse" rel="noopener">Facebook</a></li>
+          <li><a href="https://www.instagram.com/tripurajobpulse/" rel="noopener">Instagram</a></li>
+          <li><a href="https://www.youtube.com/@TripuraJobPulse" rel="noopener">YouTube</a></li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div class="fbase">
+      <span>&copy; 2026 Tripura Job Pulse</span>
+      <span><a href="/index.html#declaration">Declaration</a></span>
+      <span><a href="/index.html#contact">Contact</a></span>
+      <span>We are not a government body and charge nothing to apply.</span>
+    </div>
+  </div>
+</footer>"""
 
 
 def md_inline(text):
@@ -1091,7 +1164,7 @@ def render_post(post):
         share_row(url, title),
         '<a class="backlink" href="../blog.html">&larr; All posts</a>',
         "</main>",
-        '<div id="tjp-footer"></div>',
+        SITE_FOOTER,
         f'<script type="application/ld+json">{safe_json(jsonld)}</script>',
         '<script src="../config.js"></script>',
         '<script src="../tjp-header.js"></script>',
@@ -1172,7 +1245,7 @@ def render_blog_index(posts):
 examinations, and getting the paperwork right.</p>
 {body}
 </main>
-<div id="tjp-footer"></div>
+{SITE_FOOTER}
 <script src="config.js"></script>
 <script src="tjp-header.js"></script>
 </body>
