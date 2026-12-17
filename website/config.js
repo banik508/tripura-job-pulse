@@ -327,3 +327,35 @@ window.TJP_CONFIG = {
     keepalive: true
   }).catch(function () {});
 })();
+/* ============================================================
+   Blog view counter — counts one view per post, per visitor session.
+   Paste this block at the END of config.js, below everything else.
+   Nothing here needs editing.
+   ============================================================ */
+(function () {
+  // Only blog post pages. /blog/some-slug.html
+  var m = location.pathname.match(/\/blog\/([a-z0-9][a-z0-9-]*)\.html$/i);
+  if (!m) return;
+  var slug = m[1];
+
+  // One count per post per browser session, so refreshing does not inflate it.
+  try {
+    var key = "tjp_view_" + slug;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+  } catch (e) { /* private browsing - just count it */ }
+
+  var c = window.TJP_CONFIG || {};
+  if (!c.SUPABASE_URL || !c.SUPABASE_KEY) return;
+
+  fetch(c.SUPABASE_URL + "/rest/v1/rpc/bump_blog_view", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": c.SUPABASE_KEY,
+      "Authorization": "Bearer " + c.SUPABASE_KEY
+    },
+    body: JSON.stringify({ p_slug: slug }),
+    keepalive: true
+  }).catch(function () { /* a failed count must never break the page */ });
+})();
