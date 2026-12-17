@@ -836,6 +836,11 @@ BLOGDIR = os.path.join(OUT, "blog")
 # rather than by tjp-header.js because Google must see the links in the
 # page source. Links are root-relative, so the same block is correct in
 # /job/, /browse/ and /blog/.
+# Articles carry a named human author. Google weighs author signals on News
+# and Discover, and "Tripura Job Pulse" as an author is an organisation, not
+# a person. Change this line if somebody else writes a post.
+AUTHOR_NAME = "Biswajit Banik"
+
 SITE_FOOTER = """<!-- ===========================================================
      Tripura Job Pulse — site footer, plain HTML.
      This is deliberately NOT built by JavaScript: Google needs to
@@ -876,6 +881,7 @@ SITE_FOOTER = """<!-- ==========================================================
           <li><a href="/blog.html">Blog</a></li>
           <li><a href="/learn.html">Learn</a></li>
           <li><a href="/result.html">Results</a></li>
+          <li><a href="/about.html">About us</a></li>
         </ul>
       </nav>
 
@@ -1096,12 +1102,23 @@ def render_post(post):
     mins = reading_time(post.get("body"))
     tags = [t for t in (post.get("tags") or []) if t]
 
+    # A person, not the organisation. The blog_posts default is the site name,
+    # which is not an author as far as Google is concerned.
+    a = (post.get("author") or "").strip()
+    author_name = AUTHOR_NAME if (not a or a.lower() == "tripura job pulse") else a
+
+    # When the piece last changed. Readers and Google both want this on
+    # anything time-sensitive, such as an examination date that was revised.
+    mod = (post.get("updated_at") or "")[:10] or d.isoformat()
+
     head = [
         "<!DOCTYPE html>", '<html lang="en">', "<head>",
         '<meta charset="UTF-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta name="robots" content="max-image-preview:large">',
         f"<title>{esc(title)} | Tripura Job Pulse</title>",
         f'<meta name="description" content="{esc(desc)}">',
+        f'<meta name="author" content="{esc(author_name)}">',
         f'<link rel="canonical" href="{url}">',
         f'<meta property="og:title" content="{esc(title)}">',
         f'<meta property="og:description" content="{esc(desc)}">',
@@ -1109,11 +1126,14 @@ def render_post(post):
         '<meta property="og:type" content="article">',
         '<meta property="og:site_name" content="Tripura Job Pulse">',
         f'<meta property="article:published_time" content="{d.isoformat()}">',
+        f'<meta property="article:modified_time" content="{mod}">',
     ]
     if cover:
         head += [
             f'<meta property="og:image" content="{esc(cover)}">',
             f'<meta property="og:image:alt" content="{esc(cover_alt)}">',
+            '<meta property="og:image:width" content="1200">',
+            '<meta property="og:image:height" content="630">',
             '<meta name="twitter:card" content="summary_large_image">',
         ]
     else:
@@ -1138,8 +1158,12 @@ def render_post(post):
         "headline": title,
         "description": desc,
         "datePublished": d.isoformat(),
-        "author": {"@type": "Organization", "name": post.get("author") or "Tripura Job Pulse"},
-        "publisher": {"@type": "Organization", "name": "Tripura Job Pulse"},
+        "dateModified": mod,
+        "inLanguage": "en-IN",
+        "author": {"@type": "Person", "name": author_name,
+                   "url": f"{SITE}/about.html"},
+        "publisher": {"@type": "Organization", "name": "Tripura Job Pulse",
+                      "url": SITE},
         "mainEntityOfPage": url,
     }
     if cover:
@@ -1148,7 +1172,9 @@ def render_post(post):
     body = [
         '<main class="post">',
         '<p class="kicker"><a href="../blog.html">Blog</a><span>·</span>'
-        f"<span>{pretty(d)}</span><span>·</span><span>{mins} min read</span></p>",
+        f'<span>By <a href="../about.html" rel="author">{esc(author_name)}</a></span>'
+        f"<span>·</span><span>{pretty(d)}</span>"
+        f"<span>·</span><span>{mins} min read</span></p>",
         f"<h1>{esc(title)}</h1>",
     ]
     if excerpt:
@@ -1224,6 +1250,7 @@ def render_blog_index(posts):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blog | Tripura Job Pulse</title>
 <meta name="description" content="Guides, explainers and advice on finding work in Tripura and preparing for recruitment examinations.">
+<meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="{SITE}/blog.html">
 <meta property="og:title" content="Tripura Job Pulse blog">
 <meta property="og:description" content="Guides, explainers and advice on finding work in Tripura and preparing for recruitment examinations.">
