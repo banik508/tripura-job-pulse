@@ -63,3 +63,23 @@ input[readonly] { background: var(--teal-soft); color: var(--muted); }
   h1 { font-size: 27px; }
   .row { grid-template-columns: 1fr; }
 }
+
+/* ---- site footer ---------------------------------------------------- */
+.tjp-foot { background: #0E4F4C; color: #CFE3DF; margin-top: 64px;
+            font-family: "Hind Siliguri", system-ui, sans-serif; }
+.tjp-foot .fwrap { max-width: 1120px; margin: 0 auto; padding: 46px 20px 26px; }
+.tjp-foot .fcols { display: grid; gap: 30px;
+                   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.tjp-foot h2 { font-family: Sora, system-ui, sans-serif; font-size: 14px;
+               letter-spacing: .06em; text-transform: uppercase;
+               color: #D9A13B; margin: 0 0 14px; font-weight: 700; }
+.tjp-foot ul { list-style: none; margin: 0; padding: 0; }
+.tjp-foot li { margin-bottom: 9px; }
+.tjp-foot a { color: #CFE3DF; text-decoration: none; font-size: 15px; }
+.tjp-foot a:hover { color: #fff; text-decoration: underline; }
+.tjp-foot .fabout p { font-size: 14px; line-height: 1.6; color: #9FC4BF;
+                      margin: 0 0 14px; max-width: 280px; }
+.tjp-foot .fsocial { display: flex; flex-wrap: wrap; gap: 14px; }
+.tjp-foot .fbase { border-top: 1px solid rgba(255,255,255,.14); margin-top: 34px;
+                   padding-top: 18px; display: flex; flex-wrap: wrap; gap: 8px 22px;
+                   font-size: 13px; color: #8FB3AE; }
